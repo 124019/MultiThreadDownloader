@@ -1,6 +1,6 @@
-// TODO: Push 1/2 number of downloading goroutine of direct ling to the multi- downloader.
-
 package main
+
+// TODO: Push 1/2 number of downloading goroutine of direct ling to the multi- downloader.
 
 import (
 	"MultiThreadDownloader/downloader/core"
@@ -23,6 +23,9 @@ var maxWritingThread = 15
 
 
 func main() {
+	// TODO: Load the download pool
+
+	// Get File/Folder List
 	File_FolderList, err := fetchApi.GetFileList(ND_Path, platform)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
@@ -32,22 +35,23 @@ func main() {
 
 	// Post File_FOlderList to frontend
 	// TODO: If FolderList
+
 	// If FileList:
 
 	fileList := File_FolderList.FileList // Get all infomation in the list
 
 	var select_file_list []fetchApi.FileListItem
 	select_file_list = append(select_file_list, fileList[0]) // Responsed from frontend
+
 	fmt.Printf("select_file_list: %v", select_file_list)
 
-	file_info_with_url, err := fetchApi.GetFileInfo(fileList, platform)
+	file_info_with_url, err := fetchApi.GetFileInfo(select_file_list, platform)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
 	}
 
-
-	fmt.Println(file_info_with_url)
+	fmt.Printf("File Info: %v\n", file_info_with_url)
 	info0 := file_info_with_url[0] // TODO: Get all info
 	url := info0.Dlink
 	totalSize := info0.Size
@@ -86,10 +90,11 @@ func main() {
 	}
 	fmt.Printf("placeholder file created successfully: %s\n", f.F.Name())
 
-	ok, errs := lib.MultiTGet(lib.Task{URL: url, Headers: headers, Chunks: chunk_range, WriteTo: *f}, lib.MultiTGetConfig{RetryTimeInterval: RetryTimeInterval, MaxRetry: 2, MaxDownloadThread: maxDownloadThread, MaxWritingThread: maxWritingThread, SingleChunkTimeout: 5, MaxConcurrentGet: 4})
+	ok, errs := lib.MultiTGet(lib.Task{URL: url, Headers: headers, Chunks: chunk_range, WriteTo: *f}, lib.MultiTGetConfig{RetryTimeInterval: RetryTimeInterval, MaxRetryTimes: 2, MaxDownloadThread: maxDownloadThread, MaxWritingThread: maxWritingThread, SingleChunkTimeout: 5, MaxConcurrent: 4})
 	if len(errs) != 0 || ok != true {
+		fmt.Printf("ERRORS\n=====\n")
 		for _, e := range errs {
-			fmt.Printf("ERRORS\n=====\n %v\n", e)
+			fmt.Printf("%v\n", e)
 		}
 		return
 	}

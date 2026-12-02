@@ -17,8 +17,8 @@ type MultiTGetConfig struct {
 	RetryTimeInterval   time.Duration
 	MaxDownloadThread   int
 	MaxWritingThread    int
-	MaxRetry            int
-	MaxConcurrentGet    int // Maximum number of files that can be downloaded simultaneously
+	MaxRetryTimes       int
+	MaxConcurrent    int // Maximum number of files that can be downloaded simultaneously
 }
 
 type Writer struct {
@@ -155,7 +155,7 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 						}
 					}	
 					retries++
-					if retries < config.MaxRetry + 1 {
+					if retries < config.MaxRetryTimes + 1 {
 						if errors.Is(err, core.ErrorRequestTimeout) || incorrect_bite_number {
 							fmt.Printf("! Goroutine %v: (Chunk: %v) Retry %v : Request Timeout(chunk %v), Retry after 1s\n", goroutine_number, chunk.No, retries, chunk.Header)
 							time.Sleep(config.RetryTimeInterval)
@@ -166,7 +166,7 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 							continue // To Retry
 						}
 					} else {
-						errChan <- fmt.Errorf("! Goroutine %v: (Chunk: %v) Too many retries: %v\n", goroutine_number, chunk.No, config.MaxRetry)
+						errChan <- fmt.Errorf("! Goroutine %v: (Chunk: %v) Too many retries: %v\n", goroutine_number, chunk.No, config.MaxRetryTimes)
 					}
 					break
 				}
