@@ -48,9 +48,7 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 	writtingErrChan := make(chan error, config.MaxWritingThread * 3) // Channel to collect if all data can be saved successfully
 	errChan := make(chan error, config.MaxDownloadThread * 3) // Channel to capture errors
 
-	errCollectionWG.Add(1)
-	go func(){
-		defer errCollectionWG.Done()
+	errCollectionWG.Go(func(){
 		for {
 			each_err, open := <- errChan
 			if !open {
@@ -60,25 +58,22 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 				errs = append(errs, each_err)
 			}
 		}
-	}()
+	})
 
-	initWG.Add(1)
-	go func() {
-		defer initWG.Done()
+	initWG.Go(func() {
+		
 		for _, chunk := range task.Chunks {
 			c <- chunk
 		}
 		close(c)
-	}()
+	})
 
 	writerWG.Add(1) // load the writers
 	func() {
 		defer writerWG.Done()
 		
 		var WrittingErrors []error // Catch Writting Error
-		initWG.Add(1)
-		go func() { // Catch Writting Error
-			defer initWG.Done()
+		initWG.Go(func() { // Catch Writting Error
 			for {
 				eachWrittingError, open := <- writtingErrChan
 				if !open {
@@ -97,13 +92,11 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 				}
 				close(errChan)
 			}
-		}()
+		})
 
 		for i := 0; i < config.MaxWritingThread; i++ {	// writing data into local disk
-			writerWG.Add(1)
 			writer_goroutine_number := i
-			go func() {
-				defer writerWG.Done()
+			writerWG.Go(func() {
 				for {
 					writer, open := <- wr
 					if !open {
@@ -118,16 +111,14 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 					}
 					continue
 				}
-			}()
+			})
 		}
 	}()
 
 
 	for i := 0; i < config.MaxDownloadThread; i++ { // Start Downloading
-		downloadWG.Add(1)
-		go func() {
+		downloadWG.Go(func() {
 			goroutine_number := i
-			defer downloadWG.Done()
 			reqheader := make(map[string]string, len(task.Headers))
 			for k, v := range task.Headers {
 				reqheader[k] = v
@@ -171,7 +162,7 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 					break
 				}
 			}
-		}()
+		})
 		time.Sleep(time.Duration(rand.Intn(500) + 500) * time.Millisecond)
 	}
 
