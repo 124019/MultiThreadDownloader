@@ -60,7 +60,7 @@ func main() {
 	fmt.Printf("total size: %d bytes\n", totalSize)
 	fmt.Printf("filename: %s\n", filename)
 
-	baidu_header_data, err := os.ReadFile("./NDApi/static/headers/Baidu_fetchURL_header.json")
+	baidu_header_data, err := os.ReadFile("./netdisk/static/headers/Baidu_fetchURL_header.json")
 	if err != nil {
 		fmt.Printf("read file error: %v\n", err)
 	}
