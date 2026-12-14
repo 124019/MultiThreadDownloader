@@ -33,8 +33,7 @@ type Task struct {
 	WriteTo   FixedSizeFile
 }
 
-func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
-	
+func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) { // TODO: If stopped while downloading, return the unfinished task.
 	// Start Download Init
 	var success_multiget bool
 	var errs []error

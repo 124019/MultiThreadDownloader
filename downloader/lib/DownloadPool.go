@@ -10,10 +10,9 @@ type Pool struct {
     cfg MultiTGetConfig
 
 	// RUN
-	queue chan Task
+	queueCh chan Task
 	forceCloseCh chan struct{} // Recommend don't use it, it will shut down the pool immedietly
-	workCh chan Task
-
+	closeCh chan struct{}
 
 	// STATUS
 	started bool // Use Run to run, can't use NewPool directly
@@ -27,23 +26,85 @@ func NewPool(cfg MultiTGetConfig) (Pool, error) {
 	    return Pool{}, fmt.Errorf("Pool INIT ERROR(CONFIG ERROR): %v", errs)
 	}
 	// Set the value of queue to 1000, it is enough for most cases
-	return Pool{cfg: cfg, started: false, closed: false, queue: make(chan Task, 1000), forceCloseCh: make(chan struct{}), workCh: make(chan Task, cfg.MaxConcurrent)}, nil
+	return Pool{cfg: cfg, started: false, closed: false, queueCh: make(chan Task, 1000), forceCloseCh: make(chan struct{}), wg: &sync.WaitGroup{}}, nil
 }
 
-func (p *Pool) Run() {
-	// TODO: Load the pool and keep it running
+func (p *Pool) Run() { // Needs to use p.wg to wait for this function.
+	closeWorkerCh := make(chan struct{}, p.cfg.MaxConcurrent)
+	closeSygnalCh := make(chan struct{})
+	for i := 0; i < p.cfg.MaxConcurrent; i++ { // Recieve task and work
+		p.wg.Go(func() {
+			workerLoop:
+				for {
+					select {
+					case <-p.closeCh: // Shut down part, if the pool should be closed, it (the loop) will finish the working task and close.
+							closeWorkerCh <- struct{}{}
+							break workerLoop
+					default: // Because if both the closeCh and workCh is already can be selected, Golang will choose them randomly, so check the closeCh first.
+						select {
+						case task := <-p.queueCh : // The working part
+							finish, err := MultiTGet(task, p.cfg)
+							if finish != true || len(err) != 0 {
+								fmt.Printf("Task failed:\n")
+								for _, e := range err {
+									fmt.Printf("%v\n", e)
+								} // WORKING PART MAY BE SHOULD CHANGE A LITTLE BIT...
+							}
+						case <-p.closeCh: // Recheck closeCh to avoid can't close the loop if the chan is not in working status
+							closeWorkerCh <- struct{}{}
+							break workerLoop
+						}
+					}
+				}
+		})
+	}
+
+	for {
+		i := 0
+		<-closeWorkerCh
+		i++
+		if i == p.cfg.MaxConcurrent { // All workers are already closed
+			close(closeWorkerCh)
+			closeSygnalCh <- struct{}{}
+			close(closeSygnalCh)
+		    p.closed = true
+			break
+		}
+	}
+
+	for { // Recycle the unfinished tasks
+		<-closeSygnalCh
+		var notFinishedTaskArray []Task
+		for {
+			notFinishedTask, open := <-p.queueCh
+			if !open {
+				break
+			}
+			notFinishedTaskArray = append(notFinishedTaskArray, notFinishedTask)
+		}
+		// Save the unfinished task to p.notFinishedTask, and then return
+	}
 }
 
-func (p *Pool) Submit(task Task) {
+func (p *Pool) Submit(task Task) error {
 	// TODO: Submit task to the pool queue, but not start directly
+	p.queueCh <- task
+	return nil // Can use this function to block the main thread
 }
 
-func (p *Pool) ForceClose() {
+func (p *Pool) ForceClose() { // Shouldn't use it, it isn't finished the developing yet.
 	// TODO: Just Shut down the pool immedietly, not recommended to use it, it may cause some tasks not finished.
+	p.forceCloseCh <- struct{}{} // ?
+	p.wg.Wait()
 }
 
 func (p *Pool) Close() {
 	// TODO: Close the pool gracefully, wait for all tasks in downloading or working to finish, and save the task didn't finished
+	// Need to be put at the end of the main function, and wait for all tasks to finish, then close the pool gracefully.
+	for i := 0; i < p.cfg.MaxConcurrent; i++ { // To close all worker loops, then the worker loops will close the pool
+		p.closeCh <- struct{}{}
+	}
+	p.wg.Wait()
 }
 
 func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the config or you think it is necessary to restart the pool, you should restart the pool to make it work with new config.
@@ -51,13 +112,16 @@ func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the c
 	if err != nil {
 		return fmt.Errorf("restart pool failed(cant create new pool): %v", err)
 	}
+	if oldPool.queueCh != nil {
+		newPool.queueCh = oldPool.queueCh
+	}
 	newPool.Run()
 	oldPool.Close()
 	*oldPool = newPool
 	return nil
 }
 
-func (cfg MultiTGetConfig)checkConfig() []error {
+func (cfg MultiTGetConfig)checkConfig() []error { // To avoid the config error, but only a minimal protection check.
 	errs := []error{}
 	if cfg.SingleChunkTimeout <= 0 {
 		errs = append(errs, fmt.Errorf("single chunk timeout less than or equals to 0"))
