@@ -59,18 +59,17 @@ func (p *Pool) Run() { // Needs to use p.wg to wait for this function.
 		})
 	}
 
-	for {
-		i := 0
-		<-closeWorkerCh
-		i++
-		if i == p.cfg.MaxConcurrent { // All workers are already closed
-			close(closeWorkerCh)
-			closeSygnalCh <- struct{}{}
-			close(closeSygnalCh)
-		    p.closed = true
-			break
+	func() { // To ensure all worker loops have been closed
+		for i := 0; i < p.cfg.MaxConcurrent; i++{
+			i := 0
+			<-closeWorkerCh
+			i++
 		}
-	}
+		close(closeWorkerCh)
+		closeSygnalCh <- struct{}{}
+		close(closeSygnalCh)
+		p.closed = true
+	}()
 
 	for { // Recycle the unfinished tasks
 		<-closeSygnalCh
@@ -86,8 +85,7 @@ func (p *Pool) Run() { // Needs to use p.wg to wait for this function.
 	}
 }
 
-func (p *Pool) Submit(task Task) error {
-	// TODO: Submit task to the pool queue, but not start directly
+func (p *Pool) Submit(task Task) error { // Submit task to the pool queue, but not start directly
 	p.queueCh <- task
 	return nil // Can use this function to block the main thread
 }
