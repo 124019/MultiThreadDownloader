@@ -6,3 +6,4 @@
 `test` -> 测试代码
 `docs` -> 文档
 `static` -> 静态资源
+`state` -> Tempory files, but don't recommend to delete them
