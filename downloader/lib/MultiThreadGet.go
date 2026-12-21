@@ -1,4 +1,10 @@
 // TODO: Add a 'if success' to CHUNK_Range to check that if all chunk can be downloaded successfully
+// TODO: Before downloading, create a file but add a ".downloading" after the filename and then rename it to the original file name after all chunks are downloaded successfully
+// TODO: Add a same name ".dcfg" (Download config) file to store the download config and the chunk info
+	// For .dcfg file, it should store the file info, if it is a file on netdisk, it should store the netdisk info.
+	// Before start downloading by using the .dcfg file, it should check if the direct link is still valid
+	// After finish the task, it should delete the .dcfg file
+	// 
 
 package lib
 

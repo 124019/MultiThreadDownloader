@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"encoding/json"
+	"os"
+	"log"
 )
 
 type Pool struct {
@@ -30,7 +33,19 @@ func NewPool(cfg MultiTGetConfig) (Pool, error) {
 	return Pool{cfg: cfg, started: new(atomic.Bool), closed: new(atomic.Bool), queueCh: make(chan Task, 1000), forceCloseCh: make(chan struct{}), wg: &sync.WaitGroup{}}, nil
 }
 
-func (p *Pool) Run() { // TODO: Block the main thread until the pool is completly started
+func (p *Pool) Run(loadLocalTask bool) { // Block the main thread until the pool is completly started
+	savedTasks := []Task{}
+	if loadLocalTask {
+		if loadSavedTasks, err := loadTask(); err != nil {
+			log.Fatalf("Pool INIT ERROR(LOAD TASK ERROR): %v", err) // After add the frontend, it should be changed to return a error message to the frontend
+		} else {
+			savedTasks = loadSavedTasks
+		}
+	}
+	for _, task := range savedTasks {
+		p.queueCh <- task // Return tasks to the queue
+	}
+
 	goroutineReadyCh := make(chan struct{})
 	p.wg.Go(func() {
 		closeWorkerCh := make(chan struct{}, p.cfg.MaxConcurrent)
@@ -118,11 +133,10 @@ func (p *Pool) Close() *chan Task { // Close the pool gracefully, wait for all t
 	return &p.queueCh
 }
 
-func _(ufTaskCh chan Task) error { // saveTask // Developing
-	taskPath := "./cache/ufTasks.?"
+func saveTask(ufTaskCh chan Task) error { // saveTask // Save the unfinished tasks
+	taskPath := "./state/ufTasks.tmp"
 	fmt.Println("Save unfinished tasks to " + taskPath)
-	// TODO: Save the unfinished tasks
-
+	
 	ufTasks := []Task{}
 	for {
 		ufTask, open := <-ufTaskCh
@@ -131,7 +145,31 @@ func _(ufTaskCh chan Task) error { // saveTask // Developing
 		}
 		ufTasks = append(ufTasks, ufTask)
 	}
+
+	data, err := json.MarshalIndent(ufTasks, "", "  ")
+	if err != nil {
+		return fmt.Errorf("save unfinished tasks failed: %v", err)
+	}
+
+	if err := os.WriteFile(taskPath, data, 0644); err != nil {
+		return fmt.Errorf("save unfinished tasks failed: %v", err)
+	}
 	return nil
+}
+
+func loadTask() ([]Task, error) { // To load the unfinished tasks to an array
+	taskPath := "./state/ufTasks.tmp"
+
+	data, err := os.ReadFile(taskPath)
+	if err != nil {
+		return nil, err
+	}
+
+	var tasks []Task
+	if err := json.Unmarshal(data, &tasks); err != nil {
+		return nil, err
+	}
+	return tasks, nil
 }
 
 func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the config, you should restart the pool to make it work with new config.
@@ -142,7 +180,7 @@ func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the c
 	if oldPool.queueCh != nil {
 		newPool.queueCh = oldPool.queueCh
 	}
-	newPool.wg.Go(func() { newPool.Run() })
+	newPool.Run(false)
 	oldPool.Close()
 	*oldPool = newPool
 	return nil
