@@ -1,4 +1,4 @@
-package fetchApi
+package fetch_api
 
 import (
 	"encoding/json"

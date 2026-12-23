@@ -12,7 +12,7 @@ import (
 	"MultiThreadDownloader/downloader/lib"
 	"encoding/json"
 	"os"
-	"MultiThreadDownloader/downloader/lib/fetchApi"
+	"MultiThreadDownloader/downloader/lib/fetch_api"
 	"fmt"
 	"time"
 )
@@ -32,7 +32,7 @@ func main() {
 	// TODO: Load the download pool
 
 	// Get File/Folder List
-	File_FolderList, err := fetchApi.GetFileList(ND_Path, platform)
+	File_FolderList, err := fetch_api.GetFileList(ND_Path, platform)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return 
@@ -46,12 +46,12 @@ func main() {
 
 	fileList := File_FolderList.FileList // Get all infomation in the list
 
-	var select_file_list []fetchApi.FileListItem
+	var select_file_list []fetch_api.FileListItem
 	select_file_list = append(select_file_list, fileList[0]) // Responsed from frontend
 
 	fmt.Printf("select_file_list: %v", select_file_list)
 
-	file_info_with_url, err := fetchApi.GetFileInfo(select_file_list, platform)
+	file_info_with_url, err := fetch_api.GetFileInfo(select_file_list, platform)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return

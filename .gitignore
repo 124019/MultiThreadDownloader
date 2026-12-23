@@ -1,7 +1,7 @@
 /.idea
 /test
 /download
-/states
+/state
 
 # Other .gitignore files
  # ./frontend/.gitignore
