@@ -1,6 +1,10 @@
 package main
 
-// TODO: Push 1/2 number of downloading goroutine of direct ling to the multi- downloader.
+// TODO: Finish the download pool (0.5.0)
+// TODO: Add a setting file to the downloader (0.6.0)
+// TODO: Get full folder (Future...)
+// TODO: Add a Quark Downloader (Future...)
+// TODO: Add a GUI (1.0.0)
 
 import (
 	"MultiThreadDownloader/downloader/core"
@@ -20,6 +24,8 @@ var platform = "BaiduNetdisk"
 var RetryTimeInterval = 3 * time.Second
 var maxWritingThread = 15
 // For TEST, it will be post by frontend, but now we just hardcode it here.
+
+var downloadPath = "./download" // Will allow users to choose the download path
 
 
 func main() {
@@ -83,7 +89,7 @@ func main() {
 	chunk_range_len := len(chunk_range)
 	fmt.Printf("total chunk number: %d\n", chunk_range_len)
 
-	f, err := lib.CreatePlaceholderFile("./download/" + filename, totalSize) // create file to write
+	f, err := lib.CreatePlaceholderFile(downloadPath, totalSize, filename)
 	if err != nil {
 		fmt.Printf("create placeholder file error: %v\n", err)
 		return
@@ -98,4 +104,5 @@ func main() {
 		}
 		return
 	}
+	core.RenameFile(f.F.Name(), filename)
 }
