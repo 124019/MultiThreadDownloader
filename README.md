@@ -6,9 +6,15 @@
 
 本软件可能使用了某些其他Api服务器的一些服务，可能会在一些地方有违规之处，如果违反了你的服务器使用协定或者你作为服务器拥有者不希望我的项目使用你的服务，请在第一时间联系我，我会在正式版Release发布之前，删除使用你的服务的部分或者对你的协议进行合规性兼容。同时引用的项目列表与项目作者列表会在发布Release之前加入。
 
-This project will no longer use web development for the frontend and will switch to Flutter instead.
+#### About Baidu Netdisk Download Services
 
-The backend will be written in Golang and TypeScript. Go for downloader and TS for allow users add or exchange other Api plugins.
+Baidu Netdisk download service is **no longer supported** because of its **strict restrictions on multi-thread downloading**. Please **avoid downloading files from Baidu Netdisk**, at least **do not use this app to download from Baidu Netdisk** because it is **unnecessary and redundant**.
+
+#### About building the project
+
+This project will use `Flutter` to build the frontend.
+
+The backend will be written in `Golang` and `TypeScript`. `Go` for **downloader** and `TS` for allow users add or exchange other **Api plugins**.
 
 ### Development Progress:
 
@@ -18,7 +24,7 @@ The backend will be written in Golang and TypeScript. Go for downloader and TS f
 
 ##### Netdisk Apis 
 - Netdisk Api Interface Entry Points `ElysiaJS / Bun TS` `beta`
-- Baidu Netdisk Api Plugin Core `Bun TS` `alpha`
+- ~~Baidu Netdisk Api Plugin Core `Bun TS` `alpha`~~ **(DEPRECATED without removed)**
 - ~~Quark Netdisk Api Plugin Core~~ `planned`
 
 ##### Frontend
