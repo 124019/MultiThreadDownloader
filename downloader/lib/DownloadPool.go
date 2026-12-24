@@ -20,7 +20,7 @@ type Pool struct {
 
 	// STATUS
 	started *atomic.Bool // Use Run to run, can't use NewPool directly
-	closed  *atomic.Bool
+	closed  *atomic.Bool // TODO: Check if it can successfully be used
 	wg      *sync.WaitGroup
 }
 
@@ -123,14 +123,23 @@ func (p *Pool) ForceClose() { // Shouldn't use it, it isn't finished the develop
 	p.wg.Wait()
 }
 
-func (p *Pool) Close() *chan Task { // Close the pool gracefully, wait for all tasks in downloading or working to finish, and save the task didn't finished
+func (p *Pool) Close(toSaveTask bool) (*chan Task, error) { // Close the pool gracefully, wait for all tasks in downloading or working to finish, and save the task didn't finished
 	// If you needs to stop the app, you needs to use `saveTask(p.Close())` to save the unfinished tasks.
 	// Need to be put at the end of the main function, and wait for all tasks to finish, then close the pool gracefully.
 	for i := 0; i < p.cfg.MaxConcurrent; i++ { // To close all worker loops, then the worker loops will close the pool
 		p.closeCh <- struct{}{}
 	}
 	p.wg.Wait()
-	return &p.queueCh
+	
+	// TODO: Check if the pool is closed by check the pool `closed` status
+
+	if toSaveTask {
+		if err := saveTask(p.queueCh); err != nil {
+			return nil, fmt.Errorf("Pool CLOSE ERROR(SAVE TASK ERROR): %v", err)
+		}
+		return nil, nil
+	}
+	return &p.queueCh, nil
 }
 
 func saveTask(ufTaskCh chan Task) error { // saveTask // Save the unfinished tasks
@@ -175,13 +184,14 @@ func loadTask() ([]Task, error) { // To load the unfinished tasks to an array
 func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the config, you should restart the pool to make it work with new config.
 	newPool, err := NewPool(cfg)
 	if err != nil {
-		return fmt.Errorf("restart pool failed(cant create new pool): %v", err)
+		return fmt.Errorf("restart pool failed(can't create new pool): %v", err)
 	}
-	if oldPool.queueCh != nil {
-		newPool.queueCh = oldPool.queueCh
-	}
+	oldQueue, err := oldPool.Close(false)
+	newPool.queueCh = *oldQueue
 	newPool.Run(false)
-	oldPool.Close()
+	if err != nil {
+		return fmt.Errorf("restart pool failed: %v", err)
+	}
 	*oldPool = newPool
 	return nil
 }

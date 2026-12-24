@@ -1,13 +1,12 @@
-package netdisk
+package core
 import (
-	"MultiThreadDownloader/downloader/core"
 	"fmt"
 )
-func ChunkRangeInit(intervals []core.CHUNK_Range) []core.CHUNK_Range { // BaiduNetdisk is supported
-	var result []core.CHUNK_Range
+func ChunkRangeInit(intervals []CHUNK_Range) []CHUNK_Range { // BaiduNetdisk is supported
+	var result []CHUNK_Range
 	for i := range intervals {
 		Range := fmt.Sprintf("bytes=%d-%d", intervals[i].St, intervals[i].Ed)
-		result = append(result, core.CHUNK_Range{
+		result = append(result, CHUNK_Range{
 			St: intervals[i].St,
 			Ed: intervals[i].Ed,
 			No: intervals[i].No,

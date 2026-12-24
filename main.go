@@ -8,7 +8,6 @@ package main
 
 import (
 	"MultiThreadDownloader/downloader/core"
-	"MultiThreadDownloader/downloader/core/netdisk"
 	"MultiThreadDownloader/downloader/lib"
 	"encoding/json"
 	"os"
@@ -84,7 +83,7 @@ func main() {
 	}
 	fmt.Printf("Latency: %d ms\n", response.ReqElapsed / 1000000)
 
-	chunk_range := netdisk.ChunkRangeInit(core.InitChunksIndex(totalSize, chunkSize))
+	chunk_range := core.ChunkRangeInit(core.InitChunksIndex(totalSize, chunkSize))
 	// fmt.Println(chunk)
 	chunk_range_len := len(chunk_range)
 	fmt.Printf("total chunk number: %d\n", chunk_range_len)
