@@ -95,12 +95,10 @@ func main() {
 	}
 	fmt.Printf("placeholder file created successfully: %s\n", f.F.Name())
 
-	ok, errs := lib.MultiTGet(lib.Task{URL: url, Headers: headers, Chunks: chunk_range, WriteTo: *f}, lib.MultiTGetConfig{RetryTimeInterval: RetryTimeInterval, MaxRetryTimes: 2, MaxDownloadThread: maxDownloadThread, MaxWritingThread: maxWritingThread, SingleChunkTimeout: 5, MaxConcurrent: 4})
-	if len(errs) != 0 || ok != true {
+	ok, err := lib.MultiTGet(lib.Task{URL: url, Headers: headers, Chunks: chunk_range, WriteTo: *f}, lib.MultiTGetConfig{RetryTimeInterval: RetryTimeInterval, MaxRetryTimes: 2, MaxDownloadThread: maxDownloadThread, MaxWritingThread: maxWritingThread, SingleChunkTimeout: 5, MaxConcurrent: 4})
+	if err != nil || ok != true {
 		fmt.Printf("ERRORS\n=====\n")
-		for _, e := range errs {
-			fmt.Printf("%v\n", e)
-		}
+		fmt.Println(err)
 		return
 	}
 	core.RenameFile(f.F.Name(), filename)

@@ -63,11 +63,9 @@ func (p *Pool) Run(loadLocalTask bool) { // Block the main thread until the pool
 						select {
 						case task := <-p.queueCh: // The working part
 							finish, err := MultiTGet(task, p.cfg)
-							if finish != true || len(err) != 0 {
-								fmt.Printf("Task failed:\n")
-								for _, e := range err {
-									fmt.Printf("%v\n", e)
-								} // WORKING PART MAY BE SHOULD CHANGE A LITTLE BIT...
+							if finish != true || err != nil {
+								fmt.Printf("Task failed:\n%v\n", err)
+								// WORKING PART MAY BE SHOULD CHANGE A LITTLE BIT...
 							}
 						case <-p.closeCh: // Recheck closeCh to avoid can't close the loop if the chan is not in working status
 							closeWorkerCh <- struct{}{}
@@ -77,7 +75,6 @@ func (p *Pool) Run(loadLocalTask bool) { // Block the main thread until the pool
 				}
 			})
 		}
-
 
 		func() { // To ensure all worker loops have been closed
 			for i := 0; i < p.cfg.MaxConcurrent; i++ {
@@ -196,7 +193,8 @@ func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the c
 	return nil
 }
 
-func (cfg MultiTGetConfig) checkConfig() []error { // To avoid the config error, but only a minimal protection check.
+func (cfg MultiTGetConfig) checkConfig() error { // To avoid the config error, but only a minimal protection check.
+	// I can't find anyway better than this
 	errs := []error{}
 	if cfg.SingleChunkTimeout <= 0 {
 		errs = append(errs, fmt.Errorf("single chunk timeout less than or equals to 0"))
@@ -219,5 +217,5 @@ func (cfg MultiTGetConfig) checkConfig() []error { // To avoid the config error,
 	if len(errs) == 0 {
 		return nil
 	}
-	return errs
+	return errors.Join(errs...)
 }

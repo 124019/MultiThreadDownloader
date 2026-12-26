@@ -39,7 +39,7 @@ type Task struct {
 	WriteTo   FixedSizeFile
 }
 
-func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
+func MultiTGet(task Task, config MultiTGetConfig) (bool, error) {
 	// Start Download Init
 	var success_multiget bool
 	var errs []error
@@ -183,5 +183,5 @@ func MultiTGet(task Task, config MultiTGetConfig) (bool, []error) {
 	errCollectionWG.Wait()
 	fmt.Println("MultiThreaD elapsed time:", time.Since(start))
 	
-	return success_multiget, errs
+	return success_multiget, errors.Join(errs...)
 }
