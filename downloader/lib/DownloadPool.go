@@ -1,12 +1,14 @@
 package lib
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
+	"os"
 	"sync"
 	"sync/atomic"
-	"encoding/json"
-	"os"
-	"log"
+	"time"
 )
 
 type Pool struct {
@@ -18,41 +20,42 @@ type Pool struct {
 	forceCloseCh chan struct{} // Recommend don't use it, it will shut down the pool immedietly
 	closeCh      chan struct{}
 
+	// Run CONFIG
+	loadLocalTask bool
+
 	// STATUS
-	started *atomic.Bool // Use Run to run, can't use NewPool directly
-	closed  *atomic.Bool // TODO: Check if it can successfully be used
+	started *atomic.Bool
+	closed  *atomic.Bool
 	wg      *sync.WaitGroup
 }
 
-func NewPool(cfg MultiTGetConfig) (Pool, error) {
+func NewPool(cfg MultiTGetConfig, toLoadLocalTask bool) (Pool, error) {
 	// Provide the minimum assurance necessary to run but not just run it directly, use Run to run it.
-	if errs := cfg.checkConfig(); errs != nil {
-		return Pool{}, fmt.Errorf("Pool INIT ERROR(CONFIG ERROR): %v", errs)
+	if err := cfg.checkConfig(); err != nil {
+		return Pool{}, fmt.Errorf("Pool INIT ERROR(CONFIG ERROR): %v", err)
 	}
 	// Set the value of queue to 1000, it is enough for most cases
-	return Pool{cfg: cfg, started: new(atomic.Bool), closed: new(atomic.Bool), queueCh: make(chan Task, 1000), forceCloseCh: make(chan struct{}), wg: &sync.WaitGroup{}}, nil
+	return Pool{cfg: cfg, started: new(atomic.Bool), closed: new(atomic.Bool), closeCh: make(chan struct{}, cfg.MaxConcurrent), queueCh: make(chan Task, 1000), forceCloseCh: make(chan struct{}), wg: &sync.WaitGroup{}, loadLocalTask: toLoadLocalTask}, nil
 }
 
-func (p *Pool) Run(loadLocalTask bool) { // Block the main thread until the pool is completly started
-	savedTasks := []Task{}
-	if loadLocalTask {
-		if loadSavedTasks, err := loadTask(); err != nil {
+func (p *Pool) Run() { // Block the main thread until the pool is completly started
+	func() { // Load the tasks to the queue
+		savedTasks, err := loadTask()
+		if err != nil {
 			log.Fatalf("Pool INIT ERROR(LOAD TASK ERROR): %v", err) // After add the frontend, it should be changed to return a error message to the frontend
-		} else {
-			savedTasks = loadSavedTasks
 		}
-	}
-	for _, task := range savedTasks {
-		p.queueCh <- task // Return tasks to the queue
-	}
-
-	goroutineReadyCh := make(chan struct{})
-	p.wg.Go(func() {
+		for _, task := range savedTasks {
+			p.queueCh <- task // Return tasks to the queue
+		}
+	}()
+	
+	goroutineReadyCh := make(chan struct{}) // While goroutine is ready, it will send a struct{} to this channel
+	p.wg.Go(func() { // This goroutine is used to ensure all worker goroutines have been started
 		closeWorkerCh := make(chan struct{}, p.cfg.MaxConcurrent)
 		closeSygnalCh := make(chan struct{})
 		for i := 0; i < p.cfg.MaxConcurrent; i++ { // Recieve task and work
-			goroutineReadyCh <- struct{}{}
 			p.wg.Go(func() {
+				goroutineReadyCh <- struct{}{}
 			workerLoop:
 				for {
 					select {
@@ -100,7 +103,7 @@ func (p *Pool) Run(loadLocalTask bool) { // Block the main thread until the pool
 		}
 	})
 
-	func() { // Check if the pool is completly started
+	func() { // Check if the pool is completly started, and block the thread until it is started
 		for i := 0; i < p.cfg.MaxConcurrent; i++ {
 			<-goroutineReadyCh
 		}
@@ -114,10 +117,10 @@ func (p *Pool) Submit(task Task) error { // Submit task to the pool queue, but n
 	return nil // Can use this function to block the main thread
 }
 
-func (p *Pool) ForceClose() { // Shouldn't use it, it isn't finished the developing yet.
-	// TODO: Just Shut down the pool immedietly, not recommended to use it, it may cause some tasks not finished.
-	p.forceCloseCh <- struct{}{} // ?
-	p.wg.Wait()
+func (p *Pool) ForceClose() {
+	 // Shouldn't use it, it isn't finished the developing yet.
+	// Just Shut down the pool immedietly, not recommended to use it, it may cause some tasks not finished.
+	// I don't know how to Shut it down immedietly, and it is not safe. If users want to do like that, they should use Task Manager to stop it.
 }
 
 func (p *Pool) Close(toSaveTask bool) (*chan Task, error) { // Close the pool gracefully, wait for all tasks in downloading or working to finish, and save the task didn't finished
@@ -128,7 +131,13 @@ func (p *Pool) Close(toSaveTask bool) (*chan Task, error) { // Close the pool gr
 	}
 	p.wg.Wait()
 	
-	// TODO: Check if the pool is closed by check the pool `closed` status
+	for {
+		// Check if the pool is closed by check the pool `closed` status
+		if p.closed.Load() {
+			break
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
 
 	if toSaveTask {
 		if err := saveTask(p.queueCh); err != nil {
@@ -139,7 +148,7 @@ func (p *Pool) Close(toSaveTask bool) (*chan Task, error) { // Close the pool gr
 	return &p.queueCh, nil
 }
 
-func saveTask(ufTaskCh chan Task) error { // saveTask // Save the unfinished tasks
+func saveTask(ufTaskCh chan Task) error {// Save the unfinished tasks
 	taskPath := "./state/ufTasks.tmp"
 	fmt.Println("Save unfinished tasks to " + taskPath)
 	
@@ -179,13 +188,13 @@ func loadTask() ([]Task, error) { // To load the unfinished tasks to an array
 }
 
 func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the config, you should restart the pool to make it work with new config.
-	newPool, err := NewPool(cfg)
+	newPool, err := NewPool(cfg, false)
 	if err != nil {
 		return fmt.Errorf("restart pool failed(can't create new pool): %v", err)
 	}
 	oldQueue, err := oldPool.Close(false)
 	newPool.queueCh = *oldQueue
-	newPool.Run(false)
+	newPool.Run()
 	if err != nil {
 		return fmt.Errorf("restart pool failed: %v", err)
 	}
