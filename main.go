@@ -25,6 +25,7 @@ var maxWritingThread = 15
 // For TEST, it will be post by frontend, but now we just hardcode it here.
 
 var downloadPath = "./download" // Will allow users to choose the download path
+var downloadingTaskExtension = ".dlt"
 
 
 func main() {
@@ -88,17 +89,16 @@ func main() {
 	chunk_range_len := len(chunk_range)
 	fmt.Printf("total chunk number: %d\n", chunk_range_len)
 
-	f, err := lib.CreatePlaceholderFile(downloadPath, totalSize, filename)
+	f, err := lib.CreatePlaceholderFile(downloadPath, totalSize, filename, downloadingTaskExtension)
 	if err != nil {
 		fmt.Printf("create placeholder file error: %v\n", err)
 		return
 	}
 	fmt.Printf("placeholder file created successfully: %s\n", f.F.Name())
 
-	ok, err := lib.MultiTGet(lib.Task{URL: url, Headers: headers, Chunks: chunk_range, WriteTo: *f}, lib.MultiTGetConfig{RetryTimeInterval: RetryTimeInterval, MaxRetryTimes: 2, MaxDownloadThread: maxDownloadThread, MaxWritingThread: maxWritingThread, SingleChunkTimeout: 5, MaxConcurrent: 4})
+	ok, incompleteTask, err := lib.MultiTGet(lib.Task{URL: url, Headers: headers, Chunks: chunk_range, WriteTo: *f}, lib.MultiTGetConfig{RetryTimeInterval: RetryTimeInterval, MaxRetryTimes: 2, MaxDownloadThread: maxDownloadThread, MaxWritingThread: maxWritingThread, SingleChunkTimeout: 5, MaxConcurrent: 4})
 	if err != nil || ok != true {
-		fmt.Printf("ERRORS\n=====\n")
-		fmt.Println(err)
+		fmt.Printf("ERRORS\n=====\n%v\nINCOMPLETE TASK\n=====\n%v\n", err, incompleteTask)
 		return
 	}
 	core.RenameFile(f.F.Name(), filename)

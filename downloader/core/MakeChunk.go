@@ -5,6 +5,7 @@ type CHUNK_Range struct {
 	St     int
 	Ed     int
 	Header string
+	Status bool
 }
 
 

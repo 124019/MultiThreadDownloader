@@ -12,12 +12,12 @@ type FixedSizeFile struct {
 	FileName string
 }
 
-func CreatePlaceholderFile(filePath string, fileSize int, fileName string) (*FixedSizeFile, error) { // Recommend to add a relative path to the file path
+func CreatePlaceholderFile(filePath string, fileSize int, fileName string, extensionAddition string) (*FixedSizeFile, error) { // Recommend to add a relative path to the file path
 	fileSize64 := int64(fileSize) // Ensure fileSize is an int64
 	if fileSize <= 0 {
 		return nil, fmt.Errorf("invalid file size: %d", fileSize64)
 	}
-	newFileName := fmt.Sprintf("%s.downloading", fileName)
+	newFileName := fmt.Sprintf("%s.%s", fileName, extensionAddition)
 	newFilePath := fmt.Sprintf("%s/%s", filePath, newFileName)
 	f, err := os.OpenFile(newFilePath, os.O_RDWR|os.O_CREATE, 0o644)
 	if err != nil {

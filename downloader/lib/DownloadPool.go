@@ -65,9 +65,9 @@ func (p *Pool) Run() { // Block the main thread until the pool is completly star
 					default: // Because if both the closeCh and workCh is already can be selected, Golang will choose them randomly, so check the closeCh first.
 						select {
 						case task := <-p.queueCh: // The working part
-							finish, err := MultiTGet(task, p.cfg)
-							if finish != true || err != nil {
-								fmt.Printf("Task failed:\n%v\n", err)
+							ok, incompleteTask, err := MultiTGet(task, p.cfg)
+							if ok != true || err != nil {
+								fmt.Printf("Task failed:\nERRORS:\n%v\nINCOMPLETE TASK\n%v\n", err, incompleteTask)
 								// WORKING PART MAY BE SHOULD CHANGE A LITTLE BIT...
 							}
 						case <-p.closeCh: // Recheck closeCh to avoid can't close the loop if the chan is not in working status
@@ -89,17 +89,17 @@ func (p *Pool) Run() { // Block the main thread until the pool is completly star
 			p.closed.Store(true)
 		}()
 
-		for { // Recycle the unfinished tasks
+		for { // Recycle the incomplete tasks
 			<-closeSygnalCh
-			var notFinishedTaskArray []Task
+			var notCompletedTaskArray []Task
 			for {
-				notFinishedTask, open := <-p.queueCh
+				notCompletedTask, open := <-p.queueCh
 				if !open {
 					break
 				}
-				notFinishedTaskArray = append(notFinishedTaskArray, notFinishedTask)
+				notCompletedTaskArray = append(notCompletedTaskArray, notCompletedTask)
 			}
-			// Save the unfinished task to p.notFinishedTask, and then return
+			// Save the incomplete task to p.notCompletedTask, and then return
 		}
 	})
 
@@ -118,14 +118,14 @@ func (p *Pool) Submit(task Task) error { // Submit task to the pool queue, but n
 }
 
 func (p *Pool) ForceClose() {
-	 // Shouldn't use it, it isn't finished the developing yet.
-	// Just Shut down the pool immedietly, not recommended to use it, it may cause some tasks not finished.
+	 // Shouldn't use it, it isn't completed the developing yet.
+	// Just Shut down the pool immedietly, not recommended to use it, it may cause some tasks not completed.
 	// I don't know how to Shut it down immedietly, and it is not safe. If users want to do like that, they should use Task Manager to stop it.
 }
 
-func (p *Pool) Close(toSaveTask bool) (*chan Task, error) { // Close the pool gracefully, wait for all tasks in downloading or working to finish, and save the task didn't finished
-	// If you needs to stop the app, you needs to use `saveTask(p.Close())` to save the unfinished tasks.
-	// Need to be put at the end of the main function, and wait for all tasks to finish, then close the pool gracefully.
+func (p *Pool) Close(toSaveTasks bool) (*chan Task, error) { // Close the pool gracefully, wait for all tasks in downloading or working to complete, and save the task didn't completed // Tempory
+	// If you needs to stop the app, you needs to use `saveTask(p.Close())` to save the incomplete tasks.
+	// Need to be put at the end of the main function, and wait for all tasks to complete, then close the pool gracefully.
 	for i := 0; i < p.cfg.MaxConcurrent; i++ { // To close all worker loops, then the worker loops will close the pool
 		p.closeCh <- struct{}{}
 	}
@@ -139,41 +139,42 @@ func (p *Pool) Close(toSaveTask bool) (*chan Task, error) { // Close the pool gr
 		time.Sleep(time.Millisecond * 10)
 	}
 
-	if toSaveTask {
-		if err := saveTask(p.queueCh); err != nil {
-			return nil, fmt.Errorf("Pool CLOSE ERROR(SAVE TASK ERROR): %v", err)
+	if toSaveTasks {
+		close(p.queueCh)
+		if err := saveTasks(p.queueCh); err != nil {
+			return nil, fmt.Errorf("Pool CLOSE ERROR(SAVE TASKS ERROR): %v", err)
 		}
 		return nil, nil
 	}
 	return &p.queueCh, nil
 }
 
-func saveTask(ufTaskCh chan Task) error {// Save the unfinished tasks
-	taskPath := "./state/ufTasks.tmp"
-	fmt.Println("Save unfinished tasks to " + taskPath)
+func saveTasks(incomepleteTaskCh chan Task) error {// Save the incomplete tasks // Only allow while quit the app because it needs the channel be already closed
+	taskPath := "./state/incompleteTasks.tmp" // incomplete tasks
+	fmt.Println("Save incomplete tasks to " + taskPath)
 	
-	ufTasks := []Task{}
+	incompleteTasks := []Task{}
 	for {
-		ufTask, open := <-ufTaskCh
+		incompleteTask, open := <-incomepleteTaskCh
 		if !open {
 			break
 		}
-		ufTasks = append(ufTasks, ufTask)
+		incompleteTasks = append(incompleteTasks, incompleteTask)
 	}
 
-	data, err := json.MarshalIndent(ufTasks, "", "  ")
+	data, err := json.MarshalIndent(incompleteTasks, "", "  ")
 	if err != nil {
-		return fmt.Errorf("save unfinished tasks failed: %v", err)
+		return fmt.Errorf("Save incomplete tasks failed: %v", err)
 	}
 
 	if err := os.WriteFile(taskPath, data, 0644); err != nil {
-		return fmt.Errorf("save unfinished tasks failed: %v", err)
+		return fmt.Errorf("Save incomplete tasks failed: %v", err)
 	}
 	return nil
 }
 
-func loadTask() ([]Task, error) { // To load the unfinished tasks to an array
-	taskPath := "./state/ufTasks.tmp"
+func loadTask() ([]Task, error) { // To load the incomplete tasks to an array
+	taskPath := "./state/incompleteTasks.tmp"
 
 	data, err := os.ReadFile(taskPath)
 	if err != nil {
@@ -190,20 +191,20 @@ func loadTask() ([]Task, error) { // To load the unfinished tasks to an array
 func (oldPool *Pool) Restart(cfg MultiTGetConfig) error { // If you change the config, you should restart the pool to make it work with new config.
 	newPool, err := NewPool(cfg, false)
 	if err != nil {
-		return fmt.Errorf("restart pool failed(can't create new pool): %v", err)
+		return fmt.Errorf("Restart pool failed(can't create new pool): %v", err)
 	}
-	oldQueue, err := oldPool.Close(false)
+	oldQueue, err := oldPool.Close(false) // Must set the `toSaveTasks` to false, or the queue will be closed and return nothing.
 	newPool.queueCh = *oldQueue
 	newPool.Run()
 	if err != nil {
-		return fmt.Errorf("restart pool failed: %v", err)
+		return fmt.Errorf("Restart pool failed: %v", err)
 	}
 	*oldPool = newPool
 	return nil
 }
 
 func (cfg MultiTGetConfig) checkConfig() error { // To avoid the config error, but only a minimal protection check.
-	// I can't find anyway better than this
+	// I can't find anyway better than this way.
 	errs := []error{}
 	if cfg.SingleChunkTimeout <= 0 {
 		errs = append(errs, fmt.Errorf("single chunk timeout less than or equals to 0"))
